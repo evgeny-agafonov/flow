@@ -50,9 +50,17 @@ const METHODS: BillingMethodChoice[] = [...(Object.keys(BILLING_METHOD_LABELS) a
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PERIOD = /^\d{4}-\d{2}(-\d{2})?$/;
 
+const isRealDay = (day: string) => {
+  const date = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day;
+};
+
 export const defaultCustomRange = (today: string): DayRange => ({ start: `${today.slice(0, 7)}-01`, end: today });
 
-const dayOr = (value: string | null, fallback: string) => (value && DAY.test(value) ? value : fallback);
+const dayOr = (value: string | null, fallback: string) =>
+  value && DAY.test(value) && isRealDay(value) ? value : fallback;
+
+const isPeriod = (value: string) => PERIOD.test(value) && isRealDay(value.length === 7 ? `${value}-01` : value);
 
 const among = <T extends string>(values: string[], allowed: readonly T[]): T[] =>
   [...new Set(values)].filter((value): value is T => (allowed as readonly string[]).includes(value));
@@ -75,12 +83,13 @@ export function viewFromSearch(search: string, today: string): DashboardView {
   const params = new URLSearchParams(search);
   const grain = GRAINS.find((option) => option === params.get('grain')) ?? DEFAULT_GRAIN;
   const period = params.get('period');
-  const custom = defaultCustomRange(today);
+  const start = dayOr(params.get('start'), '');
+  const end = dayOr(params.get('end'), '');
 
   return {
     grain,
-    period: grain !== 'custom' && period && PERIOD.test(period) ? period : null,
-    custom: { start: dayOr(params.get('start'), custom.start), end: dayOr(params.get('end'), custom.end) },
+    period: grain !== 'custom' && period && isPeriod(period) ? period : null,
+    custom: start && end ? { start, end } : defaultCustomRange(today),
     filters: {
       query: params.get('q') ?? '',
       statuses: among(params.getAll('status'), STATUSES),

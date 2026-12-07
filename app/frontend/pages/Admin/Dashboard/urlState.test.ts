@@ -63,6 +63,16 @@ describe('dashboard URL state', () => {
         today,
       ),
     ).toEqual({ ...DEFAULT_VIEW, filters: { ...NO_FILTERS, statuses: ['canceled'] } });
+    expect(viewFromSearch('?created_from=2026-02-29&created_to=2026-13-45&period=2026-13', today)).toEqual(
+      DEFAULT_VIEW,
+    );
+    expect(viewFromSearch('?period=2026-02-30', today)).toEqual(DEFAULT_VIEW);
+    expect(viewFromSearch('?grain=custom&start=2026-02-30&end=2026-03-05', today)).toEqual({
+      ...DEFAULT_VIEW,
+      grain: 'custom',
+    });
+    expect(viewFromSearch('?grain=custom&start=2026-03-05', today).custom).toEqual(DEFAULT_VIEW.custom);
+    expect(viewFromSearch('?created_from=2028-02-29', today).filters.createdFrom).toBe('2028-02-29');
     for (const sort of ['revenue.desc', 'createdAt', 'createdAt.up', 'name.toString', 'name.__proto__']) {
       expect(viewFromSearch(`?sort=${sort}`, today).sort).toEqual(DEFAULT_SORT);
     }

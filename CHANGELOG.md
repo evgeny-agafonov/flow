@@ -15,6 +15,7 @@ governance, community health — carry none.
 
 ### Fixed
 - **Companies & projects**: in a company with no worker limit, the **Workers** page no longer says that an empty **Max at once** means all of the company's workers. It shows the number such a project runs at most (4 unless the deployment changes it), and greys out **Priority** and **Guaranteed workers**, which decide nothing without a limit, saying why. A project's settings show the same number and the same note.
+- **Admin**: a link to the dashboard with a date that does not exist, such as `created_to=2026-13-45` or a custom range starting `2026-02-30`, no longer leaves the dashboard blank or empty. The dashboard ignores such a date and uses its default, as it already did for any other value it cannot read.
 
 ## [1.26.0] - 2026-12-07
 
