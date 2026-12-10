@@ -35,6 +35,15 @@ class MembershipRuntimeOrderTest < ActiveSupport::TestCase
     assert_equal "codex", @membership.default_agent_runtime
   end
 
+  test "Claude Code whose Bedrock connection cannot run is passed over for the next in order" do
+    create(:agent_credential, user: @user, company: @company, agent_type: "claude_code",
+                              config_data: { "awsBedrock" => { "region" => "us-east-1", "identity_center" => { "account_id" => "" } } })
+    create(:agent_credential, user: @user, company: @company, agent_type: "cursor_cli")
+    @membership.reload.update!(runtime_order: %w[claude_code cursor_cli])
+
+    assert_equal "cursor_cli", @membership.reload.default_agent_runtime
+  end
+
   test "when no runtime can start, the first in order still answers, so its launch says what is wrong" do
     create(:agent_credential, user: @user, company: @company, agent_type: "claude_code",
                               quota_exhausted_until: 2.hours.from_now)

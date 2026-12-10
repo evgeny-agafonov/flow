@@ -28,7 +28,7 @@ class SessionService
       # "Connect …" CTA when a selected OAuth MCP server has no usable credential for
       # this user, instead of starting a session that fails silently at provisioning.
       preflight_oauth!(user, mcp_server_ids)
-      preflight_cloud!(user, company || project&.company)
+      preflight_cloud!(user, company || project&.company, agent_type, session_type: session_type)
       credential = preflight_agent_credential!(user, company || project&.company, agent_type, session_type: session_type)
       preflight_model!(credential, params[:requested_model])
       preflight_url_safety!(mcp_server_ids)
@@ -129,7 +129,8 @@ class SessionService
         raise SessionAdmissionService::Stopped, "Agent credential unavailable"
       end
       preflight_oauth!(session.user, session.mcp_server_ids)
-      preflight_cloud!(session.user, SessionCompany.company_for(session))
+      preflight_cloud!(session.user, SessionCompany.company_for(session), session.agent_type,
+        session_type: session.session_type)
       # Checked again here and not only at create: the refresh sweep can mark a
       # credential errored while the session is still waiting in the queue. The
       # session_type carries the auth_setup exemption — a login session exists to
@@ -299,7 +300,13 @@ class SessionService
     #
     # `company` is the one the session will be billed to — the same resolution the
     # session itself gets from SessionCompany, done before the record exists.
-    def preflight_cloud!(user, company)
+    #
+    # The connection is Claude Code's, so a session on another runtime never uses it, and a
+    # Claude Code login session is the only way to replace it.
+    def preflight_cloud!(user, company, agent_type, session_type: nil)
+      return if TerminalSession.auth_setup_type?(session_type)
+      return if agent_type.present? && agent_type != "claude_code"
+
       broken = CloudAuth::Preflight.broken_connections(user: user, company: company)
       raise CloudAuth::PreflightError, broken if broken.any?
     end

@@ -38,6 +38,9 @@ export function statusLine(credential: AgentCredential, status: RuntimeStatus, n
   switch (status) {
     case 'signin': {
       const lapsed = lapsedAt(credential, now);
+      if (credential.cloudUnusableReason && credential.connectionStatus !== 'error' && !lapsed) {
+        return 'Skipped · AWS needs reconnecting';
+      }
       return lapsed ? `Skipped · sign-in expired ${formatUiDay(lapsed, now)}` : 'Skipped · sign-in no longer works';
     }
     case 'limit':
@@ -62,6 +65,10 @@ export function skipReason(credential: AgentCredential, now: Date = new Date()):
     return `${vendor} rejected the saved sign-in. It may have expired or been revoked. ${until}`;
   }
   if (lapsedAt(credential, now)) return `The saved sign-in has expired. ${until}`;
+  if (credential.cloudUnusableReason) {
+    const reason = credential.cloudUnusableReason.replace(/_/g, ' ');
+    return `The Amazon Bedrock connection saved with this login does not work (${reason}). ${until}`;
+  }
   return `The saved sign-in can no longer start a session. ${until}`;
 }
 

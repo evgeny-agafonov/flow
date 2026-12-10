@@ -73,6 +73,19 @@ module CloudAuth
       nil
     end
 
+    # When a block that is usable now stops being usable without anyone touching it: the
+    # registration's end, or the token's when there is no refresh token. nil when never.
+    def usable_until(block)
+      return nil if block["bearer_token"].present?
+      return nil if block.dig("static_credentials", "access_key_id").present?
+
+      idc = block["identity_center"] || {}
+      token = idc["token"] || {}
+      ends = [ idc.dig("registration", "expires_at") ]
+      ends << token["expires_at"] if token["refresh_token"].blank?
+      ends.filter_map { |value| parse_time(value) }.min
+    end
+
     def connection_name(block)
       idc = block["identity_center"] || {}
       account = idc["account_id"]
@@ -80,6 +93,14 @@ module CloudAuth
       return "AWS Bedrock" if account.blank?
 
       role.present? ? "AWS #{account} / #{role}" : "AWS #{account}"
+    end
+
+    def parse_time(value)
+      return nil if value.blank?
+
+      Time.zone.parse(value.to_s)
+    rescue ArgumentError, TypeError
+      nil
     end
 
     def past?(value)

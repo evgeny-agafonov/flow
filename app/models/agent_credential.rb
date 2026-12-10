@@ -100,6 +100,7 @@ class AgentCredential < ApplicationRecord
   # or metadata-only save leaves the token untouched. See #sync_expires_at.
   before_save :sync_expires_at, if: :will_save_change_to_encrypted_config_data?
   before_save :retire_replaced_refresh_tokens, if: :will_save_change_to_encrypted_config_data?
+  before_save :sync_cloud_state, if: :will_save_change_to_encrypted_config_data?
   after_commit :fan_out_rotation, on: %i[create update], if: :rotation_to_fan_out?
   after_update_commit :resolve_login_notice, if: -> { saved_change_to_status? && active? }
 
@@ -341,10 +342,29 @@ class AgentCredential < ApplicationRecord
   # current-user props ask it on every page, so a login whose expiry, kept in the
   # clear by #sync_expires_at, has not passed is answered without decrypting.
   def launchable?
-    return false if !active? || quota_exhausted?
+    return false if !active? || quota_exhausted? || cloud_unusable_reason.present?
     return true if metadata&.key?("login_expires_at") && !login_expires_at&.past?
 
     !unrecoverably_expired?
+  end
+
+  # Why the Amazon Bedrock connection Claude Code's wizard saved cannot run a session
+  # (CloudAuth::Preflight.unusable_reason), nil when it can or there is none. Read from
+  # what #sync_cloud_state kept in the clear, so the page props need no decryption; a row
+  # saved before that, or whose connection has since run out, is decrypted.
+  def cloud_unusable_reason
+    return nil unless agent_type == "claude_code"
+
+    cached = metadata || {}
+    if cached.key?("cloud_unusable_reason") && !CloudAuth::Preflight.past?(cached["cloud_usable_until"])
+      return cached["cloud_unusable_reason"]
+    end
+    return nil unless config_keys.include?(Agents::ClaudeCodeAdapter::BEDROCK_KEY)
+
+    block = config_data[Agents::ClaudeCodeAdapter::BEDROCK_KEY]
+    block.is_a?(Hash) ? CloudAuth::Preflight.unusable_reason(block) : nil
+  rescue Encryptable::DecryptionError
+    "unreadable"
   end
 
   def default_model
@@ -756,5 +776,16 @@ class AgentCredential < ApplicationRecord
   rescue StandardError => e
     Rails.logger.warn("[AgentCredential] sync_expires_at failed for #{id}: #{e.message}")
     self.expires_at = nil
+  end
+
+  def sync_cloud_state
+    return unless agent_type == "claude_code"
+
+    block = config_data[Agents::ClaudeCodeAdapter::BEDROCK_KEY]
+    reason, usable_until = block.is_a?(Hash) ? [ CloudAuth::Preflight.unusable_reason(block), CloudAuth::Preflight.usable_until(block) ] : []
+    self.metadata = (metadata || {}).merge("cloud_unusable_reason" => reason, "cloud_usable_until" => usable_until&.iso8601)
+  rescue StandardError => e
+    Rails.logger.warn("[AgentCredential] sync_cloud_state failed for #{id}: #{e.message}")
+    self.metadata = (metadata || {}).except("cloud_unusable_reason", "cloud_usable_until")
   end
 end

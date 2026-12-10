@@ -2,7 +2,8 @@ import '@testing-library/jest-dom/vitest';
 import { router } from '@inertiajs/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AgentCredential, CurrentUser } from '@/types/generated';
+import type { CurrentUser } from '@/types/generated';
+import { buildAgentCredential as buildCredential } from 'test/factories/agentCredential';
 import { FakeWebSocket, installFakeWebSocket } from 'test/fakeWebSocket';
 import { answerFetch } from 'test/fetchStub';
 import { makeFormStub, renderAuthedPage, screen, userEvent, waitFor, within } from 'test/renderPage';
@@ -48,25 +49,6 @@ const buildProfile = (overrides: Partial<CurrentUser> = {}): CurrentUser => ({
   ],
   productTour: null,
   agencies: [],
-  ...overrides,
-});
-
-const buildCredential = (overrides: Partial<AgentCredential> = {}): AgentCredential => ({
-  id: 100,
-  agentType: 'claude_code',
-  configKeys: [],
-  defaultModel: null,
-  lastUsedAt: null,
-  expiresAt: null,
-  loginExpiresAt: null,
-  signedInAt: null,
-  connectionStatus: 'active',
-  refreshError: null,
-  reauthRequired: false,
-  launchable: true,
-  quotaExhaustedUntil: null,
-  createdAt: '2026-01-02T00:00:00Z',
-  updatedAt: '2026-01-02T00:00:00Z',
   ...overrides,
 });
 
@@ -977,6 +959,24 @@ describe('Profile/Show', () => {
     expect(await screen.findByText('AWS needs reconnecting')).toBeInTheDocument();
     expect(screen.getByText(/registration expired/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Test' })).toBeInTheDocument();
+  });
+
+  it('does not call Claude Code connected while its Bedrock connection cannot run', async () => {
+    stubAwsFetch({ connected: false, reason: 'not_connected' });
+    const credential = buildCredential({
+      agentType: 'claude_code',
+      configKeys: ['awsBedrock'],
+      launchable: false,
+      cloudUnusableReason: 'not_connected',
+    });
+    const profile = buildProfile({ configuredAgents: ['claude_code'], agentCredentials: [credential] });
+    renderAuthedPage(<ProfilePage {...baseProps(profile)} />, { props: baseProps(profile) });
+
+    expect(await screen.findByText('AWS needs reconnecting')).toBeInTheDocument();
+    expect(screen.getByText('Sign-in required')).toBeInTheDocument();
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument();
+    expect(screen.getByText('Skipped · AWS needs reconnecting')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in again' })).toBeInTheDocument();
   });
 
   it('surfaces the provider message verbatim when the connection test fails', async () => {

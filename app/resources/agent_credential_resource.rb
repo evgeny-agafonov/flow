@@ -75,6 +75,13 @@ class AgentCredentialResource < ApplicationResource
     credential.launchable?
   end
 
+  # A Claude Code login whose Amazon Bedrock connection is unusable is not launchable, and
+  # this says why (CloudAuth::Preflight.unusable_reason).
+  typelize "string | null"
+  attribute :cloud_unusable_reason do |credential|
+    credential.cloud_unusable_reason
+  end
+
   typelize "string | null"
   attribute :quota_exhausted_until do |credential|
     credential.quota_exhausted_until&.iso8601 if credential.quota_exhausted?

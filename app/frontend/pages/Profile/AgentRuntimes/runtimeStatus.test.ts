@@ -64,6 +64,12 @@ describe('statusLine', () => {
       'Skipped · sign-in no longer works',
     );
     expect(statusLine(credential(), 'signin', now)).toBe('Skipped · sign-in no longer works');
+    expect(statusLine(credential({ cloudUnusableReason: 'not_connected' }), 'signin', now)).toBe(
+      'Skipped · AWS needs reconnecting',
+    );
+    expect(
+      statusLine(credential({ connectionStatus: 'error', cloudUnusableReason: 'not_connected' }), 'signin', now),
+    ).toBe('Skipped · sign-in no longer works');
   });
 
   it('says when a usage limit resets and when a login runs out', () => {
@@ -89,6 +95,13 @@ describe('skipReason', () => {
     const lapsed = credential({ connectionStatus: 'expired', loginExpiresAt: new Date(2026, 9, 21).toISOString() });
     expect(skipReason(lapsed, now)).toMatch(/^The saved sign-in has expired\./);
     expect(skipReason(credential({ launchable: false }), now)).toMatch(/^The saved sign-in can no longer start/);
+  });
+
+  it('says the Bedrock connection does not work, and why', () => {
+    const rotted = credential({ launchable: false, cloudUnusableReason: 'registration_expired' });
+    expect(skipReason(rotted, now)).toMatch(
+      /^The Amazon Bedrock connection saved with this login does not work \(registration expired\)\./,
+    );
   });
 });
 

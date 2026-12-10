@@ -64,8 +64,9 @@ place — the Account tab — and runs pick the new credential up.
 
 **The order your agents run in.** Under **Agent Runtimes**, your connected agents
 are listed in the order a workflow step that pins no runtime tries them. The step
-starts on the first one that can run: an agent whose login has expired, or whose
-quota is used up, is passed over for the next, and the card says which agent starts
+starts on the first one that can run: an agent whose login has expired, whose
+quota is used up, or Claude Code whose Amazon Bedrock connection no longer works
+("AWS needs reconnecting"), is passed over for the next, and the card says which agent starts
 your next step and why another is passed over. When a step stops in the middle
 because its agent's quota ran out or its login failed, it runs again on the next
 agent in your order that can run, on that agent's default model, without using up

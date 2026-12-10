@@ -81,6 +81,47 @@ class AgentCredentialTest < ActiveSupport::TestCase
     assert AgentCredential.find(cred.id).launchable?
   end
 
+  test "launchable? is false for Claude Code whose Bedrock connection cannot run, and says why" do
+    cred = create(:agent_credential, user: @user, agent_type: "claude_code",
+                                     config_data: bedrock_config("identity_center" => { "account_id" => "" }))
+
+    assert_equal false, cred.launchable? # rubocop:disable Minitest/RefuteFalse
+    assert_equal "not_connected", cred.cloud_unusable_reason
+
+    cred.update!(config_data: bedrock_config("bearer_token" => "ABSK-key"))
+
+    assert cred.launchable?
+    assert_nil cred.cloud_unusable_reason
+  end
+
+  test "cloud_unusable_reason reads the saved state without decrypting until the connection runs out" do
+    cred = create(:agent_credential, user: @user, agent_type: "claude_code",
+                                     config_data: bedrock_config("identity_center" => identity_center(token_expires_at: 1.hour.from_now)))
+    cred.update_column(:encrypted_config_data, "not-a-ciphertext")
+    cred = AgentCredential.find(cred.id)
+
+    assert_nil cred.cloud_unusable_reason
+    travel 2.hours do
+      assert_equal "unreadable", cred.cloud_unusable_reason
+    end
+  end
+
+  test "cloud_unusable_reason is nil without decrypting for a login with no Bedrock block" do
+    cred = create(:agent_credential, user: @user, agent_type: "claude_code",
+                                     config_data: claude_config(expires_at: 2.hours.from_now))
+    cred.update_column(:encrypted_config_data, "not-a-ciphertext")
+
+    assert_nil AgentCredential.find(cred.id).cloud_unusable_reason
+  end
+
+  test "cloud_unusable_reason decrypts a credential saved before the state was kept" do
+    cred = create(:agent_credential, user: @user, agent_type: "claude_code",
+                                     config_data: bedrock_config("identity_center" => { "account_id" => "" }))
+    cred.update_column(:metadata, cred.metadata.except("cloud_unusable_reason", "cloud_usable_until"))
+
+    assert_equal "not_connected", AgentCredential.find(cred.id).cloud_unusable_reason
+  end
+
   # --- from_artifacts: clean replacement + preserved preferences ---
 
   test "from_artifacts fully replaces config_data (no merge with previous auth)" do
@@ -194,6 +235,19 @@ class AgentCredentialTest < ActiveSupport::TestCase
   end
 
   # --- expires_at is derived from the stored token (before_save :sync_expires_at) ---
+
+  def bedrock_config(block)
+    { "awsBedrock" => { "region" => "us-east-1", "profile" => "aixle-bedrock" }.merge(block) }
+  end
+
+  # An Identity Center connection with no refresh token: it stops working when its token does.
+  def identity_center(token_expires_at:)
+    {
+      "account_id" => "111122223333", "role_name" => "BedrockUser",
+      "registration" => { "client_id" => "c", "expires_at" => 60.days.from_now.iso8601 },
+      "token" => { "access_token" => "t", "expires_at" => token_expires_at.iso8601 }
+    }
+  end
 
   # Build a Claude Code config whose OAuth token expires at `time` (epoch-ms, as
   # Claude stores it). ClaudeCodeAdapter#token_expires_at reads this back as ms.

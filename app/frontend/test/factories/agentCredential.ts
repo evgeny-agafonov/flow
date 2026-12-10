@@ -13,6 +13,7 @@ export const buildAgentCredential = (overrides: Partial<AgentCredential> = {}): 
   refreshError: null,
   reauthRequired: false,
   launchable: true,
+  cloudUnusableReason: null,
   quotaExhaustedUntil: null,
   createdAt: '2026-01-02T00:00:00Z',
   updatedAt: '2026-01-02T00:00:00Z',

@@ -46,7 +46,7 @@ next one used when the first cannot start.
    connected again keeps its place. A runtime connected for the first time joins the end.
 5. **A runtime that cannot start is passed over at launch.** "Cannot start" is the test
    the launch preflight already applies (inactive, or an expired login that no refresh
-   can save) plus a quota hold (`quota_exhausted_until`, set by `QuotaHold` when a run
+   can save, or a Claude Code login whose Amazon Bedrock connection cannot run) plus a quota hold (`quota_exhausted_until`, set by `QuotaHold` when a run
    stopped on quota). When no runtime can start, the first in order is used anyway, so
    its launch says what is wrong, as it did before there was an order.
 6. **A step that stops on quota or login runs again on the next runtime** in its owner's
@@ -89,6 +89,14 @@ drawer, the Aixle Builder — starts on that one.
 `AgentCredential#launchable?` is asked on every page (the current-user props), so a login
 whose expiry `#sync_expires_at` keeps in the clear says it has not passed is answered
 without decrypting the credential.
+
+A Claude Code login whose Amazon Bedrock connection cannot run
+(`CloudAuth::Preflight.unusable_reason`) is not launchable either (#457): Claude Code
+runs on Bedrock whenever its wizard saved a Bedrock block, whatever Anthropic login sits
+beside it. `#sync_cloud_state` keeps the reason, and the time a usable connection runs
+out on its own, in the clear in `metadata`, for the same reason. The launch's cloud
+preflight (`SessionService.preflight_cloud!`) checks only sessions on Claude Code, and
+never a login session, which is the one way to replace the connection.
 
 ## Teams
 

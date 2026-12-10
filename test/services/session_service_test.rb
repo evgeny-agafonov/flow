@@ -237,6 +237,29 @@ class SessionServiceTest < ActiveSupport::TestCase
     assert_equal 0, @user.terminal_sessions.count, "must not create a session it can't launch"
   end
 
+  test "create_and_start lets a Claude Code login session replace a rotted AWS connection" do
+    mock_temporal_start
+    AgentCredential.from_artifacts(@user.id, @company.id, "claude_code", rotted_bedrock_artifacts)
+
+    session = SessionService.create_and_start(
+      user: @user, company: @company, session_type: "auth_setup", agent_type: "claude_code"
+    )
+
+    assert session.persisted?
+  end
+
+  test "create_and_start launches another runtime while Claude Code's AWS connection is rotted" do
+    mock_temporal_start
+    AgentCredential.from_artifacts(@user.id, @company.id, "claude_code", rotted_bedrock_artifacts)
+    create(:agent_credential, :codex, user: @user, company: @company)
+
+    session = SessionService.create_and_start(
+      user: @user, project: @project, session_type: "agent_session", agent_type: "codex"
+    )
+
+    assert session.persisted?
+  end
+
   test "create_and_start launches for a user with a healthy AWS connection" do
     mock_temporal_start
     AgentCredential.from_artifacts(@user.id, @company.id, "claude_code", {
@@ -947,6 +970,18 @@ class SessionServiceTest < ActiveSupport::TestCase
   end
 
   private
+
+  # Saved by Claude Code's Bedrock wizard after "Save and skip validation": Identity
+  # Center chosen, no account or role behind it.
+  def rotted_bedrock_artifacts
+    {
+      "awsBedrock" => {
+        "region" => "us-east-1", "profile" => "aixle-bedrock",
+        "credential_process" => "/usr/local/bin/aixle-aws-creds",
+        "identity_center" => { "account_id" => "", "role_name" => "" }
+      }
+    }
+  end
 
   def workflow_step_run(**step_attributes)
     create(:agent_credential, user: @user, company: @company, agent_type: "claude_code")
