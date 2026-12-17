@@ -3,7 +3,7 @@
 class Web::ApplicationController < ApplicationController
   include AuthConcern
   include PaginationConcern
-  include RetryWaitBudget
+  include ProviderCallBudget
 
   wrap_parameters false
 
